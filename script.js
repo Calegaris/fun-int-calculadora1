@@ -1,5 +1,7 @@
 const display = document.querySelector(".calculator-display")
 const keypad = document.querySelector(".calculator-keypad")
+const historyList = document.getElementById("history-list")
+const clearHistoryBtn = document.getElementById("clear-history")
 
 if (!display) {
     throw new Error("No se encontró el display de la calculadora")
@@ -14,6 +16,66 @@ const calculatorState = {
     previousValue: null,
     operator: null
 }
+
+let historyData = JSON.parse(localStorage.getItem("calculatorHistory")) || []
+
+function saveHistory() {
+    localStorage.setItem("calculatorHistory", JSON.stringify(historyData))
+}
+
+function renderHistory() {
+    if (!historyList) return;
+    historyList.innerHTML = "";
+    
+    // Usamos slice().reverse() para mostrar los más recientes arriba
+    historyData.slice().reverse().forEach((item, index) => {
+        const li = document.createElement("li");
+        li.classList.add("history-item");
+        // Ajustamos el index al original del array
+        const originalIndex = historyData.length - 1 - index;
+        li.dataset.index = originalIndex;
+        
+        li.innerHTML = `
+            <span class="history-operation">${item.previous} ${item.operator} ${item.current} =</span>
+            <span class="history-result">${item.result}</span>
+        `;
+        historyList.appendChild(li);
+    });
+}
+
+function addHistoryItem(previous, current, operator, result) {
+    historyData.push({ previous, current, operator, result });
+    saveHistory();
+    renderHistory();
+}
+
+if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener("click", () => {
+        historyData = [];
+        saveHistory();
+        renderHistory();
+    });
+}
+
+if (historyList) {
+    historyList.addEventListener("click", (event) => {
+        const item = event.target.closest(".history-item");
+        if (!item) return;
+        
+        const index = item.dataset.index;
+        const historyItem = historyData[index];
+        
+        if (historyItem) {
+            calculatorState.currentValue = historyItem.result;
+            calculatorState.previousValue = null;
+            calculatorState.operator = null;
+            renderDisplay();
+        }
+    });
+}
+
+// Inicializar el renderizado del historial
+renderHistory();
 
 const buttons = [
     { label: "7", type: "number" },
@@ -103,6 +165,8 @@ function calculateResult() {
     if (calculatorState.operator === "/") {
         result = previous / current
     }
+
+    addHistoryItem(calculatorState.previousValue, calculatorState.currentValue, calculatorState.operator, String(result))
 
     calculatorState.currentValue = String(result)
     calculatorState.previousValue = null
