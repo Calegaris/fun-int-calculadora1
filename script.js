@@ -12,9 +12,8 @@ if (!keypad) {
 }
 
 const calculatorState = {
-    currentValue: "0",
-    previousValue: null,
-    operator: null
+    currentInput: "0",
+    expression: []
 }
 
 let historyData = JSON.parse(localStorage.getItem("calculatorHistory")) || []
@@ -35,16 +34,17 @@ function renderHistory() {
         const originalIndex = historyData.length - 1 - index;
         li.dataset.index = originalIndex;
         
+        const operationText = item.operation || `${item.previous} ${item.operator} ${item.current}`;
         li.innerHTML = `
-            <span class="history-operation">${item.previous} ${item.operator} ${item.current} =</span>
+            <span class="history-operation">${operationText} =</span>
             <span class="history-result">${item.result}</span>
         `;
         historyList.appendChild(li);
     });
 }
 
-function addHistoryItem(previous, current, operator, result) {
-    historyData.push({ previous, current, operator, result });
+function addHistoryItem(operationText, result) {
+    historyData.push({ operation: operationText, result: result });
     saveHistory();
     renderHistory();
 }
@@ -66,9 +66,8 @@ if (historyList) {
         const historyItem = historyData[index];
         
         if (historyItem) {
-            calculatorState.currentValue = historyItem.result;
-            calculatorState.previousValue = null;
-            calculatorState.operator = null;
+            calculatorState.currentInput = historyItem.result;
+            calculatorState.expression = [];
             renderDisplay();
         }
     });
@@ -97,7 +96,11 @@ const buttons = [
 ]
 
 function renderDisplay() {
-    display.textContent = calculatorState.currentValue
+    if (calculatorState.expression.length === 0) {
+        display.textContent = calculatorState.currentInput
+    } else {
+        display.textContent = calculatorState.expression.join(" ") + " " + calculatorState.currentInput
+    }
 }
 
 function createButton() {
@@ -121,56 +124,57 @@ buttons.forEach(function (buttonConfig) {
 })
 
 function handleNumber(value) {
-    if (calculatorState.currentValue === "0") {
-        calculatorState.currentValue = value
+    if (calculatorState.currentInput === "0") {
+        calculatorState.currentInput = value
         return
     }
 
-    calculatorState.currentValue += value
+    calculatorState.currentInput += value
 }
 
 function handleOperator(operator) {
-    calculatorState.previousValue = calculatorState.currentValue
-    calculatorState.operator = operator
-    calculatorState.currentValue = "0"
+    if (calculatorState.currentInput === "" && calculatorState.expression.length > 0) {
+        calculatorState.expression[calculatorState.expression.length - 1] = operator
+        return
+    }
+    
+    if (calculatorState.currentInput !== "") {
+        calculatorState.expression.push(calculatorState.currentInput)
+        calculatorState.expression.push(operator)
+        calculatorState.currentInput = ""
+    }
 }
 
 function clearCalculator() {
-    calculatorState.currentValue = "0"
-    calculatorState.previousValue = null
-    calculatorState.operator = null
+    calculatorState.currentInput = "0"
+    calculatorState.expression = []
 }
 
 function calculateResult() {
-    if (calculatorState.previousValue === null || calculatorState.operator === null) {
-        return
+    if (calculatorState.expression.length === 0) return
+
+    if (calculatorState.currentInput !== "") {
+        calculatorState.expression.push(calculatorState.currentInput)
+    } else {
+        calculatorState.expression.pop()
     }
 
-    const previous = Number(calculatorState.previousValue)
-    const current = Number(calculatorState.currentValue)
+    const expressionString = calculatorState.expression.join(" ")
     let result = 0
-
-    if (calculatorState.operator === "+") {
-        result = previous + current
+    
+    try {
+        result = new Function('return ' + expressionString)()
+        if (!Number.isInteger(result)) {
+            result = Math.round(result * 100000000) / 100000000
+        }
+    } catch (e) {
+        result = "Error"
     }
 
-    if (calculatorState.operator === "-") {
-        result = previous - current
-    }
+    addHistoryItem(expressionString, String(result))
 
-    if (calculatorState.operator === "*") {
-        result = previous * current
-    }
-
-    if (calculatorState.operator === "/") {
-        result = previous / current
-    }
-
-    addHistoryItem(calculatorState.previousValue, calculatorState.currentValue, calculatorState.operator, String(result))
-
-    calculatorState.currentValue = String(result)
-    calculatorState.previousValue = null
-    calculatorState.operator = null
+    calculatorState.currentInput = String(result)
+    calculatorState.expression = []
 }
 
 function buttonPress(event) {
